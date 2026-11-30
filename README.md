@@ -121,7 +121,7 @@ Handy to regenerate all the figures of a step:
 uv run --with nbconvert jupyter nbconvert --to notebook --execute --inplace nasa-project/notebooks/02_eda.ipynb
 ```
 
-## Streamlit app (Milestone 3)
+## Streamlit app with LLM assistant (Capstone)
 
 The app only reads versioned artifacts, so it runs right after `git clone` + `uv sync`, without the raw data or the notebooks:
 
@@ -133,11 +133,37 @@ Without uv: `pip install -r requirements.txt` then `streamlit run app.py` (Pytho
 
 | Path | Content |
 |---|---|
-| `app.py` | The whole dashboard in one file: KPI cards + 4 tabs (Data Explorer, Preprocessing, Model Benchmark, What-If) |
-| `models/` | Serialized pipelines (`.joblib`: preprocessing + model), `benchmark.json` (test metrics, confusion matrices, ROC and loss curves) and `metadata.json` (features, thresholds, policy constants) |
+| `app.py` | The dashboard: KPI cards + 4 tabs (Data Explorer, Preprocessing & Correlation, Multi-Model Benchmark Suite, What-If Inference Engine) + the assistant in the sidebar |
+| `assistant.py` | LLM assistant (Groq API): builds a fact sheet from `models/*.json`, the catalogue and the current What-If sliders, then streams the answer |
+| `models/` | Serialized pipelines (`.joblib`: preprocessing + model), `benchmark.json` (test metrics, confusion matrices, ROC and loss curves) `metadata.json` (features, thresholds, policy constants) and `feature_importance.json` (permutation importance of the 3 classifiers) |
 | `data/neo_catalogue.csv.gz` | One row per object: features, predicted diameter, PHA score, cluster, tier |
 | `.streamlit/config.toml` | Dark theme |
 | `requirements.txt` | Generated with `uv export --no-hashes --no-dev --no-emit-project --format requirements-txt -o requirements.txt` |
+
+### LLM assistant (Groq)
+
+The sidebar assistant answers questions about the data, the benchmark, feature importance, the current What-If scenario and the model's limitations. It only receives a text summary of the project's results (never the raw data) and is instructed to answer from it only.
+
+1. Create a free API key on [console.groq.com](https://console.groq.com) (API Keys → Create API Key).
+2. Copy the template `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` (already ignored by git, **never commit it**) and paste your key:
+
+   ```toml
+   GROQ_API_KEY = "gsk_..."
+   ```
+
+   Each team member keeps their own `secrets.toml`: a key must never be pushed to GitHub (the repository is public).
+
+3. Restart the app. Without a valid key, the app works normally and the assistant says it is disabled; a revoked key, a rate limit or a lost connection is reported in plain words.
+
+The key can also be given as the `GROQ_API_KEY` environment variable.
+
+### Rebuilding the artifacts
+
+Feature importance only needs the versioned files (the models are loaded, not retrained):
+
+```bash
+uv run python nasa-project/src/export_feature_importance.py
+```
 
 To rebuild `models/` and `data/` (after running notebooks 03 to 07):
 
