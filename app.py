@@ -4,8 +4,11 @@ Run from the repository root:   uv run streamlit run app.py
 
 The app only READS files that were saved by nasa-project/src/export_app_artifacts.py:
     models/*.joblib       the trained models
-    models/*.json         test-set metrics (benchmark.json) and settings (metadata.json)
+    models/*.json         test-set metrics (benchmark.json), settings (metadata.json) and feature importance
+                          (feature_importance.json, from nasa-project/src/export_feature_importance.py)
     data/neo_catalogue.csv.gz   the cleaned catalogue
+
+The LLM assistant (sidebar) lives in assistant.py and needs a Groq API key in .streamlit/secrets.toml.
 """
 
 import json
@@ -17,9 +20,12 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+import assistant
+
 MODELS = Path(__file__).parent / "models"
 DATA = Path(__file__).parent / "data"
 PHA_COLORS = {"PHA": "#F08A3C", "Non-PHA": "#3B82C4"}
+HOURS_PER_YEAR = {"Tier 1": 4, "Tier 2": 1, "Tier 3": 0}   # 1 h per observation; Tier 1 observed 4x a year, Tier 2 once
 
 st.set_page_config(page_title="Planetary Defense", page_icon="☄️", layout="wide")
 
@@ -49,6 +55,7 @@ def load_model(file: str):
 df = load_data()
 meta = load_json("metadata.json")
 bench = load_json("benchmark.json")
+importance = load_json("feature_importance.json")
 FEATURES = meta["features"]["numeric"] + meta["features"]["categorical"]
 
 
@@ -72,14 +79,15 @@ k2.metric(f"Official PHAs ({df['pha'].mean():.0%})", f"{df['pha'].sum():,}", bor
 k3.metric("PHAs caught by our model (recall)", f"{rf['recall']:.1%}", border=True)
 k4.metric("Share of catalogue to monitor", f"{rf['share_monitored']:.0%}", border=True)
 
-tab1, tab2, tab3, tab4 = st.tabs(["📊 Data Explorer", "⚙️ Preprocessing", "🤖 Model Benchmark", "🔮 What-If"])
+tab1, tab2, tab3, tab4 = st.tabs(["📊 Data Explorer", "⚙️ Preprocessing & Correlation",
+                                  "🤖 Multi-Model Benchmark Suite", "🔮 What-If Inference Engine"])
 
 # ---------------------------------------------------------------------------
 # Tab 1 – Data Explorer
 # ---------------------------------------------------------------------------
 with tab1:
     st.subheader("What does the data look like?")
-    st.write("Each row is one asteroid. The target is `pha` (Potentially Hazardous Asteroid): "
+    st.write("Each row is one asteroid. The target is `is_hazardous_flag` (column `pha`, Potentially Hazardous Asteroid): "
              "an asteroid whose orbit passes within 0.05 AU of Earth's orbit (MOID) and that is at least ~140 m wide.")
     st.dataframe(df[["full_name", "pha", "a", "e", "i", "moid_au", "diameter_m", "condition_code"]].head(100),
                  hide_index=True, height=250)
@@ -187,6 +195,17 @@ with tab3:
         fig.update_layout(coloraxis_showscale=False, height=300)
         col.plotly_chart(fig)
 
+    st.markdown("**Feature importance:** which inputs each model relies on")
+    imp_model = st.selectbox("Model", models, key="imp_model")
+    imp = pd.DataFrame(importance["models"][imp_model])
+    fig = px.bar(imp.sort_values("importance"), x="importance", y="feature", orientation="h", error_x="std",
+                 labels={"importance": "Drop in PR-AUC when the variable is shuffled", "feature": ""})
+    fig.update_layout(height=380)
+    st.plotly_chart(fig, key="imp_chart")
+    st.caption("Permutation importance on the test set: we shuffle one variable and measure how much the model's "
+               "ranking of PHAs gets worse. Years observed (`data_arc_years`) and perihelion distance (`q`) matter most: "
+               "big asteroids are tracked longer, and a small q means the orbit comes close to Earth's.")
+
     st.markdown("**Neural network training:** the loss goes down, then the validation loss stops improving "
                 "(the network starts to memorize), so we keep the best epoch.")
     h = bench["nn_history"]
@@ -247,7 +266,8 @@ with tab4:
         info = meta["models"][model_name]
         proba = load_model(info["file"]).predict_proba(X)[0, 1]
         flagged = proba >= info["threshold"]
-        st.metric("PHA probability", f"{proba:.1%}", border=True)
+        st.metric("PHA score (model output)", f"{proba:.1%}", border=True,
+                  help="A ranking score, not a calibrated probability: the model is flagged when it passes the threshold.")
         if flagged:
             st.warning(f"⚠️ Flagged as a possible PHA (threshold {info['threshold']:.3f})")
         else:
@@ -276,11 +296,25 @@ with tab4:
         is_pha_rule = moid <= 0.05 and diam >= 140
         urgent = ld < 20 or cc >= 7                     # passes very close soon, or orbit badly known
         if is_pha_rule and urgent:
+            tier = "Tier 1"
             st.error("🔴 Tier 1 – track now: meets the PHA rule AND is urgent (close pass or uncertain orbit).")
         elif is_pha_rule or flagged:
+            tier = "Tier 2"
             st.warning("🟠 Tier 2 – monitor yearly: meets the PHA rule or was flagged by the model.")
         else:
+            tier = "Tier 3"
             st.success("🟢 Tier 3 – routine: too far or too small to be a PHA.")
+        hours = HOURS_PER_YEAR[tier]
+        st.metric("Optical telescope tracking hours", f"{hours} h / year", border=True,
+                  help="Team assumption: 1 hour per observation; Tier 1 is observed 4 times a year, Tier 2 once, "
+                       "Tier 3 gets no dedicated telescope time.")
+
+        # Saved for the LLM assistant, so it can explain the current scenario
+        st.session_state["whatif"] = {
+            "model": model_name, "a": a, "e": e, "i": i, "q": q, "ad": ad, "family": family, "cc": cc, "arc": arc,
+            "year": year, "proba": float(proba), "threshold": float(info["threshold"]), "flagged": bool(flagged),
+            "diam": diam, "moid": moid, "vinf": vinf, "ld": ld, "energy_mt": float(energy_mt),
+            "is_pha_rule": is_pha_rule, "urgent": urgent, "tier": tier, "hours": hours}
         st.caption("PHA rule: MOID ≤ 0.05 AU **and** diameter ≥ 140 m. Urgent: approach < 20 Moon distances "
                    "**or** orbit uncertainty ≥ 7. (Simplified version of the notebook 07 policy.)")
 
@@ -294,6 +328,13 @@ with tab4:
     c1.metric("🔴 Tier 1 · observe this cycle", f"{counts.get('Tier 1', 0):,}", border=True)
     c2.metric("🟠 Tier 2 · next cycle", f"{counts.get('Tier 2', 0):,}", border=True)
     c3.metric("🟢 Tier 3 · passive surveillance", f"{counts.get('Tier 3', 0):,}", border=True)
+    total_hours = sum(HOURS_PER_YEAR[t] * n for t, n in counts.items())
+    c1, c2 = st.columns(2)
+    c1.metric("🔭 Telescope tracking hours per year with our policy", f"{total_hours:,} h", border=True)
+    c2.metric("…instead of observing every asteroid once", f"{len(df):,} h",
+              f"{1 - total_hours / len(df):.0%} less telescope time", delta_color="off", border=True)
+    st.caption("Illustrative assumption of the team (1 hour per observation, Tier 1 four times a year, Tier 2 once), "
+               "not NASA figures: what matters is the comparison between policies.")
 
     c1, c2 = st.columns([1, 2])
     tier_pick = c1.selectbox("Show tier", ["Tier 1", "Tier 2", "Tier 3"], key="pl_tier")
@@ -324,3 +365,71 @@ with tab4:
         })
     st.caption(f"{len(view):,} asteroids match (first 500 shown). Diameter is our regression estimate unless measured; "
                "impact energy uses the pessimistic (upper-bound) diameter.")
+
+# ---------------------------------------------------------------------------
+# LLM assistant (sidebar, visible from every tab)
+# ---------------------------------------------------------------------------
+@st.cache_data
+def fact_sheet() -> str:
+    return assistant.build_fact_sheet(load_data(), meta, bench, importance)
+
+
+SIDEBAR_CSS = """<style>
+section[data-testid="stSidebar"] { width: 440px !important; }
+section[data-testid="stSidebar"] [data-testid="stChatMessage"] { padding: 0.4rem 0.6rem; }
+</style>"""
+
+
+def ask(question: str) -> None:
+    """Remember a question; it is answered in the conversation box on this run."""
+    st.session_state["pending"] = question
+
+
+with st.sidebar:
+    st.html(SIDEBAR_CSS)
+    st.header("🤖 AI assistant")
+    st.caption("Ask about the data, the models, your What-If scenario or the model's limits. "
+               "Answers come from the project's results only.")
+    api_key = assistant.get_api_key(st.secrets)
+    chat = st.session_state.setdefault("chat", [])
+
+    if not api_key:
+        st.info("Assistant disabled: no Groq API key found. Paste it in `.streamlit/secrets.toml` (see README).")
+    else:
+        # Suggested questions: big buttons on an empty conversation, then tucked away in a popover
+        if not chat:
+            st.markdown("**Try a question**")
+            for label, text in assistant.EXAMPLE_QUESTIONS.items():
+                st.button(label, key=f"ex_{label}", width="stretch", on_click=ask, args=(text,))
+        else:
+            with st.popover("💡 Suggested questions", width="stretch"):
+                for label, text in assistant.EXAMPLE_QUESTIONS.items():
+                    st.button(label, key=f"ex_{label}", width="stretch", on_click=ask, args=(text,))
+
+        slot = st.container()          # the conversation goes here, above the input field
+        typed = st.chat_input("Ask a question…", max_chars=assistant.MAX_QUESTION_CHARS)
+        question = typed or st.session_state.pop("pending", None)
+
+        # Conversation in a fixed-height box that scrolls by itself: the sidebar never grows
+        if chat or question:
+            box = slot.container(height=520, border=True, autoscroll=True)
+            for msg in chat:
+                box.chat_message(msg["role"]).markdown(msg["content"])
+            if question:
+                chat.append({"role": "user", "content": question})
+                box.chat_message("user").markdown(question)
+                with box.chat_message("assistant"):
+                    try:
+                        answer = st.write_stream(assistant.stream_answer(
+                            api_key, assistant.get_model_name(st.secrets), fact_sheet(),
+                            assistant.what_if_context(st.session_state.get("whatif")), chat))
+                    except Exception as err:      # wrong key, rate limit, no internet…
+                        chat.pop()
+                        st.error(assistant.error_message(err))
+                    else:
+                        chat.append({"role": "assistant", "content": answer})
+
+        # Always visible under the input field, greyed out while the conversation is empty
+        if st.button("🗑️ Clear conversation", width="stretch", disabled=not chat, key="clear_chat"):
+            st.session_state["chat"] = []
+            st.rerun()
