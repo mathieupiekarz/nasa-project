@@ -145,7 +145,7 @@ Without uv: `pip install -r requirements.txt` then `streamlit run app.py` (Pytho
 The sidebar assistant answers questions about the data, the benchmark, feature importance, the current What-If scenario and the model's limitations. It only receives a text summary of the project's results (never the raw data) and is instructed to answer from it only.
 
 1. Create a free API key on [console.groq.com](https://console.groq.com) (API Keys → Create API Key).
-2. Copy the template `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` (already ignored by git, **never commit it**) and paste your key:
+2. Create the file `.streamlit/secrets.toml` (already ignored by git, **never commit it**) with your key:
 
    ```toml
    GROQ_API_KEY = "gsk_..."
