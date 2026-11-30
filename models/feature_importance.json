@@ -1,0 +1,148 @@
+{
+  "method": "permutation importance on the test set, drop in PR-AUC (average precision)",
+  "n_repeats": 10,
+  "test_size": 8257,
+  "models": {
+    "Random Forest": [
+      {
+        "feature": "data_arc_years",
+        "importance": 0.2952,
+        "std": 0.0162
+      },
+      {
+        "feature": "q",
+        "importance": 0.1854,
+        "std": 0.0112
+      },
+      {
+        "feature": "i",
+        "importance": 0.1514,
+        "std": 0.0109
+      },
+      {
+        "feature": "condition_code",
+        "importance": 0.0822,
+        "std": 0.015
+      },
+      {
+        "feature": "e",
+        "importance": 0.0626,
+        "std": 0.0084
+      },
+      {
+        "feature": "first_obs_year",
+        "importance": 0.0428,
+        "std": 0.0041
+      },
+      {
+        "feature": "ad",
+        "importance": 0.035,
+        "std": 0.0054
+      },
+      {
+        "feature": "class",
+        "importance": 0.0232,
+        "std": 0.0096
+      },
+      {
+        "feature": "a",
+        "importance": 0.0137,
+        "std": 0.005
+      }
+    ],
+    "Decision Tree": [
+      {
+        "feature": "data_arc_years",
+        "importance": 0.2299,
+        "std": 0.0112
+      },
+      {
+        "feature": "q",
+        "importance": 0.1715,
+        "std": 0.0088
+      },
+      {
+        "feature": "i",
+        "importance": 0.0603,
+        "std": 0.0045
+      },
+      {
+        "feature": "condition_code",
+        "importance": 0.0545,
+        "std": 0.0065
+      },
+      {
+        "feature": "e",
+        "importance": 0.0347,
+        "std": 0.0052
+      },
+      {
+        "feature": "ad",
+        "importance": 0.0214,
+        "std": 0.0023
+      },
+      {
+        "feature": "first_obs_year",
+        "importance": 0.0001,
+        "std": 0.0002
+      },
+      {
+        "feature": "a",
+        "importance": 0.0,
+        "std": 0.0
+      },
+      {
+        "feature": "class",
+        "importance": 0.0,
+        "std": 0.0
+      }
+    ],
+    "Neural Network (MLP)": [
+      {
+        "feature": "q",
+        "importance": 0.2855,
+        "std": 0.0073
+      },
+      {
+        "feature": "data_arc_years",
+        "importance": 0.2181,
+        "std": 0.008
+      },
+      {
+        "feature": "condition_code",
+        "importance": 0.1513,
+        "std": 0.008
+      },
+      {
+        "feature": "i",
+        "importance": 0.1397,
+        "std": 0.0103
+      },
+      {
+        "feature": "e",
+        "importance": 0.1245,
+        "std": 0.0106
+      },
+      {
+        "feature": "first_obs_year",
+        "importance": 0.1067,
+        "std": 0.0104
+      },
+      {
+        "feature": "class",
+        "importance": 0.0567,
+        "std": 0.014
+      },
+      {
+        "feature": "a",
+        "importance": 0.0431,
+        "std": 0.0043
+      },
+      {
+        "feature": "ad",
+        "importance": 0.0139,
+        "std": 0.0081
+      }
+    ]
+  }
+}
