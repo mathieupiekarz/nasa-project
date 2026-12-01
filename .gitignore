@@ -1,5 +1,10 @@
 .venv/
-nasa-project/data/*
 .ipynb_checkpoints/
 __pycache__/
-.streamlit/secrets.toml
+
+# Streamlit API keys, in any folder: never commit them
+**/.streamlit/secrets.toml
+
+# NASA project: raw and intermediate data are not versioned (the app catalogue data/neo_catalogue.csv.gz is)
+nasa-project/data/raw/
+nasa-project/data/processed/

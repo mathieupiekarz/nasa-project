@@ -1,21 +1,55 @@
-# NASA project: prioritizing near-Earth objects for the PDCO
+# Data Mining (Team 4): NASA Planetary Defense capstone
 
-**Client:** NASA/JPL Planetary Defense Coordination Office.
-**Goal:** rank near-Earth objects to prioritize telescope follow-up observations, under a "zero false negative" policy.
+This repository holds the weekly course activities and the capstone project. **Everything about the capstone is in [`nasa-project/`](nasa-project/)**: the Streamlit app, the trained models, the data, the code and the notebooks. A single uv environment, defined at the root, is shared by the activities and the capstone.
+
+**Client:** NASA/JPL Planetary Defense Coordination Office (PDCO).
+**Goal:** decide which near-Earth asteroids the telescopes should observe first, under a "zero false negative" policy.
+
+**Quick start** (after the installation below):
+
+```bash
+cd nasa-project
+uv run streamlit run app.py
+```
 
 ## Repository structure
 
 ```
 data-mining-202660-team4/
-├── nasa-project/            # capstone project (client: NASA PDCO)
-│   ├── data/raw/            # Kaggle CSVs (not versioned)
-│   ├── notebooks/           # one notebook per step
-│   ├── reports/             # generated figures and tables (versioned)
-│   └── src/                 # utility scripts (download)
-├── activities/              # weekly course activities
-├── pyproject.toml           # project dependencies
-└── uv.lock                  # exact dependency versions
+├── pyproject.toml, uv.lock       # uv environment shared by the whole repository
+├── activities/                   # weekly course activities
+├── exam2/                        # partial exam 2 (not related to the capstone)
+└── nasa-project/                 # capstone project
+    ├── app.py                    # Streamlit dashboard: 4 tabs + LLM assistant
+    ├── requirements.txt          # pip alternative to uv (exported from uv.lock)
+    ├── .streamlit/               # theme (config.toml) and API key (secrets.toml, not versioned)
+    ├── data/
+    │   ├── raw/                  # Kaggle CSVs (not versioned)
+    │   ├── processed/            # intermediate files written by the training script (not versioned)
+    │   └── neo_catalogue.csv.gz  # one row per asteroid, read by the app (versioned)
+    ├── models/                   # trained models (.joblib) and test metrics (.json), versioned
+    ├── src/planetary_defense/    # all the project code (installed by `uv sync`)
+    ├── notebooks/                # analysis and figures, built on planetary_defense
+    └── reports/                  # figures and tables written by the notebooks
 ```
+
+### The `planetary_defense` package
+
+All the logic lives in Python modules. The training script, the app and the notebooks import them; **no notebook code is needed to train the models or to run the app**.
+
+| Module | Content |
+|---|---|
+| `config.py` | Paths, random seed, feature lists, policy thresholds, telescope-hour assumptions |
+| `data.py` | Kaggle download, loading, stratified train/test splits |
+| `features.py` | Leak-free preprocessing (`make_preprocessor`) |
+| `diameter.py` | Physics-guided diameter regression and 90% interval |
+| `classification.py` | Decision tree, Random Forest, neural network, 99%-recall threshold, metrics, leakage audit |
+| `clustering.py` | K-Means risk profiles |
+| `policy.py` | Three tiers, impact energy, telescope hours, priority queue |
+| `importance.py` | Permutation feature importance |
+| `assistant.py` | LLM assistant of the app (Groq API) |
+| `plotting.py` | Shared figure style for the notebooks |
+| `train.py` | Trains everything from the raw CSVs and writes `models/` and `data/neo_catalogue.csv.gz` |
 
 ## Data
 
@@ -68,7 +102,7 @@ cd data-mining-202660-team4
 uv sync
 ```
 
-`uv sync` installs the right Python version, creates the `.venv/` folder and installs the exact versions from `uv.lock`, including development dependencies such as `ipykernel`.
+`uv sync` installs the right Python version, creates the `.venv/` folder, installs the exact versions from `uv.lock` and installs the project package `planetary_defense` (in editable mode: code changes are picked up immediately).
 
 > On Windows, if the repository is in a folder whose path contains spaces (OneDrive, for example), put the path in quotes: `cd "C:\Users\...\data-mining-202660-team4"`.
 
@@ -77,25 +111,39 @@ uv sync
 From the repository root:
 
 ```bash
-uv run python nasa-project/src/download_data.py
+uv run python -m planetary_defense.data
 ```
 
-The CSVs are copied to `nasa-project/data/raw/`.
+The CSVs are copied to `nasa-project/data/raw/`. They are only needed to retrain the models or run the notebooks: the app works without them.
+
+## Training the models
+
+One command trains every model from the raw CSVs (about 10 minutes, mostly the grid searches):
+
+```bash
+uv run python -m planetary_defense.train
+```
+
+It runs the same steps and settings as the notebooks: stratified splits, physics-guided diameter regression, decision tree, Random Forest (grid search) and neural network (MLP 64→32, early stopping) with their 99%-recall thresholds, K-Means, the three-tier policy, then writes:
+
+- `nasa-project/models/`: `.joblib` pipelines (preprocessing + model), `benchmark.json` (test metrics, confusion matrices, ROC and loss curves), `metadata.json` (features, thresholds, policy constants) and `feature_importance.json`;
+- `nasa-project/data/neo_catalogue.csv.gz`: the catalogue read by the app;
+- `nasa-project/data/processed/`: intermediate files (splits, diameters, scores, clusters, priority queue) read by the notebooks.
+
+Models are saved with the scikit-learn version pinned in `uv.lock`: loading them with another version can fail or change predictions.
 
 ## Running the notebooks
 
-One notebook per step, in `nasa-project/notebooks/`. Figures and tables are written to `nasa-project/reports/<step>/` (versioned, for the slides).
+One notebook per step, in `nasa-project/notebooks/`. They explain and visualize the results; they call the `planetary_defense` functions and load the trained models, so **run the training script once before them**. Figures and tables are written to `nasa-project/reports/<step>/` (versioned).
 
-| Step | Notebook | Outputs |
+| Step | Notebook | Reports |
 |---|---|---|
-| 2. Exploratory data analysis | `nasa-project/notebooks/02_eda.ipynb` | `nasa-project/reports/02_eda/` |
-| 3. Leakage-free preprocessing | `nasa-project/notebooks/03_preprocessing.ipynb` | `nasa-project/reports/03_preprocessing/` and `nasa-project/data/processed/03_preprocessing/` |
-| 4. Diameter regression | `nasa-project/notebooks/04_diameter_regression.ipynb` | `nasa-project/reports/04_diameter/` and `nasa-project/data/processed/04_diameter/` |
-| 5. Classification and prioritization | `nasa-project/notebooks/05_classification.ipynb` | `nasa-project/reports/05_classification/` and `nasa-project/data/processed/05_classification/` |
-| 6. Risk-profile clustering | `nasa-project/notebooks/06_clustering.ipynb` | `nasa-project/reports/06_clustering/` and `nasa-project/data/processed/06_clustering/` |
-| 7. Prioritization policy | `nasa-project/notebooks/07_risk_policy.ipynb` | `nasa-project/reports/07_risk_policy/` and `nasa-project/data/processed/07_risk_policy/priority_queue.csv` |
-
-The notebooks must be run **in order**: from step 3 onwards, each notebook saves to `nasa-project/data/processed/` (not versioned) the train/test sets and preprocessors used by the following steps. After a `git clone`, run the notebooks in order (03, then 04, then 05…).
+| 2. Exploratory data analysis | `02_eda.ipynb` | `reports/02_eda/` |
+| 3. Leakage-free preprocessing | `03_preprocessing.ipynb` | `reports/03_preprocessing/` |
+| 4. Diameter regression | `04_diameter_regression.ipynb` | `reports/04_diameter/` |
+| 5. Classification | `05_classification.ipynb` | `reports/05_classification/` |
+| 6. Risk-profile clustering | `06_clustering.ipynb` | `reports/06_clustering/` |
+| 7. Prioritization policy | `07_risk_policy.ipynb` | `reports/07_risk_policy/` |
 
 ### Option A: VS Code (recommended)
 
@@ -105,8 +153,6 @@ The notebooks must be run **in order**: from step 3 onwards, each notebook saves
 
 ### Option B: Jupyter Lab in the browser
 
-Same commands on Windows, macOS and Linux:
-
 ```bash
 uv run --with jupyter jupyter lab
 ```
@@ -115,37 +161,29 @@ uv run --with jupyter jupyter lab
 
 ### Option C: run a notebook without opening it
 
-Handy to regenerate all the figures of a step:
-
 ```bash
-uv run --with nbconvert jupyter nbconvert --to notebook --execute --inplace nasa-project/notebooks/02_eda.ipynb
+uv run --with nbconvert --with ipykernel jupyter nbconvert --to notebook --execute --inplace nasa-project/notebooks/02_eda.ipynb
 ```
 
-## Streamlit app with LLM assistant (Capstone)
+## Streamlit app with LLM assistant
 
-The app only reads versioned artifacts, so it runs right after `git clone` + `uv sync`, without the raw data or the notebooks:
+The app only reads the versioned files of `models/` and `data/`, so it runs right after `git clone` + `uv sync`, without the raw data, the training or the notebooks. Run it **from the `nasa-project` folder**, so that Streamlit finds `.streamlit/` (theme and API key):
 
 ```bash
+cd nasa-project
 uv run streamlit run app.py
 ```
 
-Without uv: `pip install -r requirements.txt` then `streamlit run app.py` (Python 3.14, same versions as `uv.lock`).
+Without uv (Python 3.14): `pip install -r requirements.txt`, then `pip install -e ..` (installs the `planetary_defense` package), then `streamlit run app.py`.
 
-| Path | Content |
-|---|---|
-| `app.py` | The dashboard: KPI cards + 4 tabs (Data Explorer, Preprocessing & Correlation, Multi-Model Benchmark Suite, What-If Inference Engine) + the assistant in the sidebar |
-| `assistant.py` | LLM assistant (Groq API): builds a fact sheet from `models/*.json`, the catalogue and the current What-If sliders, then streams the answer |
-| `models/` | Serialized pipelines (`.joblib`: preprocessing + model), `benchmark.json` (test metrics, confusion matrices, ROC and loss curves) `metadata.json` (features, thresholds, policy constants) and `feature_importance.json` (permutation importance of the 3 classifiers) |
-| `data/neo_catalogue.csv.gz` | One row per object: features, predicted diameter, PHA score, cluster, tier |
-| `.streamlit/config.toml` | Dark theme |
-| `requirements.txt` | Generated with `uv export --no-hashes --no-dev --no-emit-project --format requirements-txt -o requirements.txt` |
+The dashboard has KPI cards, 4 tabs (Data Explorer, Preprocessing & Correlation, Multi-Model Benchmark Suite, What-If Inference Engine) and the assistant in the sidebar. `requirements.txt` is generated with `uv export --no-hashes --no-dev --no-emit-project --format requirements-txt -o nasa-project/requirements.txt`.
 
 ### LLM assistant (Groq)
 
 The sidebar assistant answers questions about the data, the benchmark, feature importance, the current What-If scenario and the model's limitations. It only receives a text summary of the project's results (never the raw data) and is instructed to answer from it only.
 
 1. Create a free API key on [console.groq.com](https://console.groq.com) (API Keys → Create API Key).
-2. Create the file `.streamlit/secrets.toml` (already ignored by git, **never commit it**) with your key:
+2. Create the file `nasa-project/.streamlit/secrets.toml` (ignored by git, **never commit it**) with your key:
 
    ```toml
    GROQ_API_KEY = "gsk_..."
@@ -156,22 +194,6 @@ The sidebar assistant answers questions about the data, the benchmark, feature i
 3. Restart the app. Without a valid key, the app works normally and the assistant says it is disabled; a revoked key, a rate limit or a lost connection is reported in plain words.
 
 The key can also be given as the `GROQ_API_KEY` environment variable.
-
-### Rebuilding the artifacts
-
-Feature importance only needs the versioned files (the models are loaded, not retrained):
-
-```bash
-uv run python nasa-project/src/export_feature_importance.py
-```
-
-To rebuild `models/` and `data/` (after running notebooks 03 to 07):
-
-```bash
-uv run python nasa-project/src/export_app_artifacts.py
-```
-
-The script reloads the notebook 05 Random Forest and the notebook 04 diameter model, trains the decision tree and the neural network (MLP 64→32, early stopping on validation loss) on the same split, refits the notebook 06 K-Means, and evaluates everything on the test set. Models are saved with their scikit-learn version pinned in `uv.lock`: loading them with another version can fail or change predictions.
 
 ## Activating the environment (optional)
 
@@ -245,7 +267,7 @@ On macOS and Linux, the equivalent is `export UV_LINK_MODE=copy`, to be added to
 
 ## Key classification findings
 
-- Target: `pha`, predicted without H or MOID. Selected model: Random Forest on the orbit and observation variables, with `class_weight="balanced_subsample"`. The notebook takes about 5 minutes to run (grid search).
+- Target: `pha` (is_hazardous_flag), predicted without H or MOID. Selected model: Random Forest on the orbit and observation variables, with `class_weight="balanced_subsample"`, benchmarked against a decision tree and a neural network (MLP).
 - The decision threshold is chosen on the training set to reach 99% recall (threshold ≈ 0.055 instead of 0.5).
 - On the test set: 99% of PHAs caught (5 missed out of 508) while monitoring 33% of the catalogue, vs 73% with the rule "the orbit crosses Earth's orbit" and 99% at random.
 - With the orbit alone, 72% of the catalogue must be monitored for the same recall: most of the gain comes from the observation variables, partly because they reflect size.
@@ -262,10 +284,10 @@ On macOS and Linux, the equivalent is `export UV_LINK_MODE=copy`, to be added to
 
 ## Key prioritization policy findings
 
-- Three tiers: tier 1 (observe this cycle), tier 2 (next cycle), tier 3 (passive surveillance). All thresholds are grouped in the first cell of the notebook.
+- Three tiers: tier 1 (observe this cycle), tier 2 (next cycle), tier 3 (passive surveillance). All thresholds are grouped in `planetary_defense/config.py`.
 - Tier 1 = probable PHA (MOID ≤ 0.05 AU and estimated diameter ≥ 140 m) **and** urgent (approach closer than 20 lunar distances by 2035, uncertain orbit with `condition_code` ≥ 7, or discovered less than a year ago): 730 objects (1.8% of the catalogue).
 - Tier 2 = non-urgent probable PHAs, possible PHAs (only the diameter's upper bound exceeds 140 m) and recent discoveries flagged by the step 5 model: 4,880 objects (11.8%).
 - 99.5% of the official PHAs are in tier 1 or 2. The other 12 have a measured diameter below 140 m.
 - The policy adds 662 probable PHAs and 2,184 possible PHAs missing from the official list, because they are darker than the assumed 0.14 albedo.
 - Telescope time (illustrative assumptions): 81% less than "monitor everything", 74% less than the expert rule, about 50% more than the official list, but allocated by urgency.
-- `priority_queue.csv` ranks the whole catalogue with the reasons for each decision: it is the planned data source for the Streamlit app.
+- The priority queue ranks the whole catalogue with the reasons for each decision: it is the data source of the Streamlit app (`data/neo_catalogue.csv.gz`).

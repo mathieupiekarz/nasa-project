@@ -12,6 +12,9 @@ import os
 import numpy as np
 import pandas as pd
 
+from . import config as C
+from .policy import telescope_hours
+
 DEFAULT_MODEL = "openai/gpt-oss-120b"   # Groq production model (llama-3.3-70b-versatile was retired in Aug. 2026)
 MAX_HISTORY = 8                         # last messages sent back to the model
 MAX_QUESTION_CHARS = 1000
@@ -137,13 +140,17 @@ def build_fact_sheet(df: pd.DataFrame, meta: dict, bench: dict, importance: dict
         if d:
             txt += f". At the default threshold 0.5: recall {_pct(d['recall'])}, {d['missed_pha']} PHAs missed"
         lines.append(txt + ".")
+    rf_op = bench["classification"]["Random Forest"]["operating"]
+    nn_op = bench["classification"]["Neural Network (MLP)"]["operating"]
+    nn_extra = nn_op["confusion_matrix"][0][1] - rf_op["confusion_matrix"][0][1]
     lines += ["- Models: Decision Tree (depth 5, class_weight balanced); Random Forest (200 trees, tuned by grid search "
               "on PR-AUC, class_weight balanced_subsample) = the chosen model; Neural Network MLP (2 hidden layers of "
               "64 and 32 ReLU neurons, Adam, early stopping on validation loss).",
               f"- Why the Random Forest wins: same ~99% recall, but it needs the smallest share of the catalogue "
               f"({_pct(bench['classification']['Random Forest']['operating']['share_monitored'])}). Averaging 200 trees gives "
               "a finer and more stable ranking than one tree (a depth-5 tree has at most 32 different scores). The MLP "
-              "misses 3 fewer PHAs but flags about 1,280 more harmless asteroids.",
+              f"misses {rf_op['missed_pha'] - nn_op['missed_pha']} fewer PHAs but flags about "
+              f"{round(nn_extra, -1):,.0f} more harmless asteroids.",
               f"- Neural network training: best epoch {bench['nn_history']['best_epoch']} out of "
               f"{len(bench['nn_history']['epoch'])}; after it the validation loss stops improving (overfitting), so the "
               "weights of the best epoch are kept (early stopping).",
@@ -171,7 +178,7 @@ def build_fact_sheet(df: pd.DataFrame, meta: dict, bench: dict, importance: dict
 
     p = meta["policy"]
     tiers = df["tier"].value_counts()
-    hours = 4 * tiers.get("Tier 1", 0) + 1 * tiers.get("Tier 2", 0)
+    hours = telescope_hours(tiers)
     lines += ["",
               "## 7. Operational policy (3 tiers) and telescope hours",
               f"- Probable PHA: MOID <= {p['moid_max_au']} AU and estimated diameter >= {p['min_diameter_km'] * 1000:.0f} m. "
@@ -182,17 +189,17 @@ def build_fact_sheet(df: pd.DataFrame, meta: dict, bench: dict, importance: dict
               f"discoveries flagged by the classifier: {tiers.get('Tier 2', 0):,}. Tier 3 (passive surveillance): "
               f"{tiers.get('Tier 3', 0):,}.",
               f"- Telescope hours (team assumption: 1 hour per observation; Tier 1 observed 4 times a year, Tier 2 once, "
-              f"Tier 3 no dedicated time): {hours:,} hours per year, vs {len(df):,} to observe every asteroid once "
+              f"Tier 3 no dedicated time): {hours:,.0f} hours per year, vs {len(df):,} to observe every asteroid once "
               f"({1 - hours / len(df):.0%} less). 99.5% of official PHAs end up in Tier 1 or 2, plus 2,846 dark objects "
               "missing from the official list.",
               f"- Impact energy = 1/2 m v^2 with density {p['density_kg_m3']} kg/m3 and impact speed "
-              f"sqrt(v_inf^2 + {p['escape_velocity_kms']}^2) km/s; 1 Mt TNT = {p['mt_tnt_j']:.3g} J; Hiroshima ~ 0.015 Mt.",
+              f"sqrt(v_inf^2 + {p['escape_velocity_kms']}^2) km/s; 1 Mt TNT = {p['mt_tnt_j']:.3g} J; Hiroshima ~ {C.HIROSHIMA_MT} Mt.",
               "",
               "## 8. Limitations, biases and validation (Responsible AI)",
               "- Detection bias: the catalogue only contains asteroids already discovered; small and dark objects are "
               "under-represented.",
               "- Size proxy: years observed and discovery year partly reflect size (big objects are found earlier), so "
-              "the classifier is weaker on asteroids observed only briefly: 5 of the 6 PHAs missed by the Random Forest "
+              "the classifier is weaker on asteroids observed only briefly: 4 of the 5 PHAs missed by the Random Forest "
               "on the test set were observed for less than 0.1 year (a few days) and have a poorly known orbit "
               "(uncertainty 7 to 9). Policy answer: recent discoveries and uncertain orbits are always followed up.",
               "- The diameter regression is trained on the 1,244 measured diameters (after cleaning), biased towards large objects; 41% of the catalogue is "
@@ -220,9 +227,9 @@ def what_if_context(state: dict | None) -> str:
         f"- Model score {s['proba']:.4f} vs threshold {s['threshold']:.4f} -> "
         f"{'FLAGGED as a possible PHA' if s['flagged'] else 'not flagged'}.",
         f"- Part B, physics: diameter {s['diam']} m, MOID {s['moid']} AU, approach speed {s['vinf']} km/s, closest approach "
-        f"{s['ld']} lunar distances -> impact energy {s['energy_mt']:,.2f} Mt TNT (~{s['energy_mt'] / 0.015:,.0f} x Hiroshima).",
+        f"{s['ld']} lunar distances -> impact energy {s['energy_mt']:,.2f} Mt TNT (~{s['energy_mt'] / C.HIROSHIMA_MT:,.0f} x Hiroshima).",
         f"- Meets the PHA rule: {s['is_pha_rule']}; urgent: {s['urgent']}; result: {s['tier']} -> "
-        f"{s['hours']} telescope tracking hours per year (team assumption).",
+        f"{s['hours']:g} telescope tracking hours per year (team assumption).",
     ])
 
 

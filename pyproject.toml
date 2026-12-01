@@ -1,7 +1,7 @@
 [project]
 name = "data-mining-202660-team4"
 version = "0.1.0"
-description = "Add your description here"
+description = "Data Mining course (Team 4): weekly activities and the Planetary Defense capstone project"
 readme = "README.md"
 authors = [
     { name = "matpkz", email = "mpiekarz@anahuac.mx" }
@@ -18,7 +18,12 @@ dependencies = [
 ]
 
 [project.scripts]
-data-mining-202660-team4 = "data_mining_202660_team4:main"
+planetary-defense-train = "planetary_defense.train:main"
+
+[tool.uv.build-backend]
+# The installable package is the NASA project code (nasa-project/src/planetary_defense)
+module-name = "planetary_defense"
+module-root = "nasa-project/src"
 
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]

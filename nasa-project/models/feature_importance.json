@@ -6,80 +6,80 @@
     "Random Forest": [
       {
         "feature": "data_arc_years",
-        "importance": 0.2952,
-        "std": 0.0162
+        "importance": 0.286,
+        "std": 0.0141
       },
       {
         "feature": "q",
-        "importance": 0.1854,
-        "std": 0.0112
+        "importance": 0.1873,
+        "std": 0.011
       },
       {
         "feature": "i",
-        "importance": 0.1514,
+        "importance": 0.1528,
         "std": 0.0109
       },
       {
         "feature": "condition_code",
-        "importance": 0.0822,
-        "std": 0.015
+        "importance": 0.0759,
+        "std": 0.0113
       },
       {
         "feature": "e",
-        "importance": 0.0626,
-        "std": 0.0084
+        "importance": 0.0553,
+        "std": 0.0053
       },
       {
         "feature": "first_obs_year",
-        "importance": 0.0428,
-        "std": 0.0041
+        "importance": 0.0396,
+        "std": 0.0094
       },
       {
         "feature": "ad",
-        "importance": 0.035,
-        "std": 0.0054
+        "importance": 0.0321,
+        "std": 0.0046
       },
       {
         "feature": "class",
-        "importance": 0.0232,
-        "std": 0.0096
+        "importance": 0.0213,
+        "std": 0.0051
       },
       {
         "feature": "a",
-        "importance": 0.0137,
-        "std": 0.005
+        "importance": 0.0123,
+        "std": 0.0035
       }
     ],
     "Decision Tree": [
       {
         "feature": "data_arc_years",
-        "importance": 0.2299,
-        "std": 0.0112
+        "importance": 0.2244,
+        "std": 0.0066
       },
       {
         "feature": "q",
-        "importance": 0.1715,
-        "std": 0.0088
+        "importance": 0.1745,
+        "std": 0.0055
       },
       {
         "feature": "i",
-        "importance": 0.0603,
-        "std": 0.0045
+        "importance": 0.0618,
+        "std": 0.0043
       },
       {
         "feature": "condition_code",
-        "importance": 0.0545,
-        "std": 0.0065
+        "importance": 0.0504,
+        "std": 0.0066
       },
       {
         "feature": "e",
-        "importance": 0.0347,
-        "std": 0.0052
+        "importance": 0.0296,
+        "std": 0.005
       },
       {
         "feature": "ad",
-        "importance": 0.0214,
-        "std": 0.0023
+        "importance": 0.021,
+        "std": 0.002
       },
       {
         "feature": "first_obs_year",
@@ -100,48 +100,48 @@
     "Neural Network (MLP)": [
       {
         "feature": "q",
-        "importance": 0.2855,
-        "std": 0.0073
+        "importance": 0.2863,
+        "std": 0.0062
       },
       {
         "feature": "data_arc_years",
         "importance": 0.2181,
-        "std": 0.008
+        "std": 0.0071
       },
       {
         "feature": "condition_code",
-        "importance": 0.1513,
-        "std": 0.008
+        "importance": 0.1542,
+        "std": 0.009
       },
       {
         "feature": "i",
-        "importance": 0.1397,
-        "std": 0.0103
+        "importance": 0.1422,
+        "std": 0.0064
       },
       {
         "feature": "e",
-        "importance": 0.1245,
-        "std": 0.0106
+        "importance": 0.1206,
+        "std": 0.0083
       },
       {
         "feature": "first_obs_year",
-        "importance": 0.1067,
-        "std": 0.0104
-      },
-      {
-        "feature": "class",
-        "importance": 0.0567,
-        "std": 0.014
+        "importance": 0.1062,
+        "std": 0.009
       },
       {
         "feature": "a",
-        "importance": 0.0431,
-        "std": 0.0043
+        "importance": 0.05,
+        "std": 0.0056
+      },
+      {
+        "feature": "class",
+        "importance": 0.0489,
+        "std": 0.0067
       },
       {
         "feature": "ad",
-        "importance": 0.0139,
-        "std": 0.0081
+        "importance": 0.0198,
+        "std": 0.007
       }
     ]
   }
