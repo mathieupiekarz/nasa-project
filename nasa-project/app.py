@@ -1,18 +1,18 @@
-"""Planetary Defense – a simple dashboard for the NASA/JPL PDCO (Team 4, Milestone 3).
+"""Planetary Defense – Streamlit dashboard for the NASA/JPL PDCO (Team 4, capstone project).
 
-Run from the repository root:   uv run streamlit run app.py
+Run from the nasa-project folder (so Streamlit finds .streamlit/ for the theme and the API key):
 
-The app only READS files that were saved by nasa-project/src/export_app_artifacts.py:
-    models/*.joblib       the trained models
-    models/*.json         test-set metrics (benchmark.json), settings (metadata.json) and feature importance
-                          (feature_importance.json, from nasa-project/src/export_feature_importance.py)
-    data/neo_catalogue.csv.gz   the cleaned catalogue
+    cd nasa-project
+    uv run streamlit run app.py
 
-The LLM assistant (sidebar) lives in assistant.py and needs a Groq API key in .streamlit/secrets.toml.
+The app never trains anything: it loads the artifacts written by `uv run python -m planetary_defense.train`
+    models/*.joblib              the trained models (preprocessing + model pipelines)
+    models/*.json                test-set metrics, settings and feature importance
+    data/neo_catalogue.csv.gz    one row per asteroid with predictions, tier and reasons
+and uses the functions of the planetary_defense package (policy rules, LLM assistant).
 """
 
 import json
-from pathlib import Path
 
 import joblib
 import numpy as np
@@ -20,12 +20,12 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-import assistant
+from planetary_defense import assistant, policy
+from planetary_defense import config as C
 
-MODELS = Path(__file__).parent / "models"
-DATA = Path(__file__).parent / "data"
+MODELS = C.MODELS_DIR
 PHA_COLORS = {"PHA": "#F08A3C", "Non-PHA": "#3B82C4"}
-HOURS_PER_YEAR = {"Tier 1": 4, "Tier 2": 1, "Tier 3": 0}   # 1 h per observation; Tier 1 observed 4x a year, Tier 2 once
+HOURS_PER_YEAR = {t: n * C.HOURS_PER_OBSERVATION for t, n in C.OBS_PER_YEAR.items()}
 
 st.set_page_config(page_title="Planetary Defense", page_icon="☄️", layout="wide")
 
@@ -35,7 +35,7 @@ st.set_page_config(page_title="Planetary Defense", page_icon="☄️", layout="w
 # ---------------------------------------------------------------------------
 @st.cache_data
 def load_data() -> pd.DataFrame:
-    df = pd.read_csv(DATA / "neo_catalogue.csv.gz", low_memory=False)
+    df = pd.read_csv(C.APP_CATALOGUE, low_memory=False)
     df["pha"] = df["pha"].astype(bool)
     df["pha_label"] = np.where(df["pha"].astype(bool), "PHA", "Non-PHA")
     df["diameter_m"] = df["diameter_km"] * 1000
@@ -286,26 +286,21 @@ with tab4:
         ld = st.slider("Closest approach before 2035 (in Earth–Moon distances)", 0, 100, DEFAULTS["ld"], key="ld",
                        help="How close it will actually pass Earth. 1 = 384,000 km. Below 20 counts as urgent.")
 
-        p = meta["policy"]
-        mass = p["density_kg_m3"] * (4 / 3) * np.pi * (diam / 2) ** 3            # kg
-        v = np.sqrt(vinf ** 2 + p["escape_velocity_kms"] ** 2) * 1000              # m/s at impact
-        energy_mt = 0.5 * mass * v ** 2 / p["mt_tnt_j"]                            # megatons of TNT
+        energy_mt = float(policy.impact_energy_mt(diam / 1000, vinf))          # Mt TNT, from the package
         st.metric("Impact energy", f"{energy_mt:,.2f} Mt TNT",
-                  f"≈ {energy_mt / 0.015:,.0f} × Hiroshima", delta_color="off", border=True)
+                  f"≈ {energy_mt / C.HIROSHIMA_MT:,.0f} × Hiroshima", delta_color="off", border=True)
 
-        is_pha_rule = moid <= 0.05 and diam >= 140
-        urgent = ld < 20 or cc >= 7                     # passes very close soon, or orbit badly known
-        if is_pha_rule and urgent:
-            tier = "Tier 1"
+        is_pha_rule = moid <= C.MOID_MAX_AU and diam >= C.MIN_DIAMETER_KM * 1000
+        urgent = ld < C.URGENT_APPROACH_LD or cc >= C.UNCERTAIN_CONDITION_CODE
+        tier = policy.tier_of(moid, diam, ld, cc, flagged)
+        if tier == "Tier 1":
             st.error("🔴 Tier 1 – track now: meets the PHA rule AND is urgent (close pass or uncertain orbit).")
-        elif is_pha_rule or flagged:
-            tier = "Tier 2"
+        elif tier == "Tier 2":
             st.warning("🟠 Tier 2 – monitor yearly: meets the PHA rule or was flagged by the model.")
         else:
-            tier = "Tier 3"
             st.success("🟢 Tier 3 – routine: too far or too small to be a PHA.")
         hours = HOURS_PER_YEAR[tier]
-        st.metric("Optical telescope tracking hours", f"{hours} h / year", border=True,
+        st.metric("Optical telescope tracking hours", f"{hours:g} h / year", border=True,
                   help="Team assumption: 1 hour per observation; Tier 1 is observed 4 times a year, Tier 2 once, "
                        "Tier 3 gets no dedicated telescope time.")
 
@@ -328,9 +323,9 @@ with tab4:
     c1.metric("🔴 Tier 1 · observe this cycle", f"{counts.get('Tier 1', 0):,}", border=True)
     c2.metric("🟠 Tier 2 · next cycle", f"{counts.get('Tier 2', 0):,}", border=True)
     c3.metric("🟢 Tier 3 · passive surveillance", f"{counts.get('Tier 3', 0):,}", border=True)
-    total_hours = sum(HOURS_PER_YEAR[t] * n for t, n in counts.items())
+    total_hours = policy.telescope_hours(counts)
     c1, c2 = st.columns(2)
-    c1.metric("🔭 Telescope tracking hours per year with our policy", f"{total_hours:,} h", border=True)
+    c1.metric("🔭 Telescope tracking hours per year with our policy", f"{total_hours:,.0f} h", border=True)
     c2.metric("…instead of observing every asteroid once", f"{len(df):,} h",
               f"{1 - total_hours / len(df):.0%} less telescope time", delta_color="off", border=True)
     st.caption("Illustrative assumption of the team (1 hour per observation, Tier 1 four times a year, Tier 2 once), "
