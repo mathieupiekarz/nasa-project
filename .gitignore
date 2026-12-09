@@ -6,5 +6,5 @@ __pycache__/
 **/.streamlit/secrets.toml
 
 # NASA project: raw and intermediate data are not versioned (the app catalogue data/neo_catalogue.csv.gz is)
-nasa-project/data/raw/
-nasa-project/data/processed/
+# nasa-project/data/raw/
+# nasa-project/data/processed/
